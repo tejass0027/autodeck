@@ -1,0 +1,1380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AUTODECK</title>
+<style>
+  :root{
+    --bg:#101114;
+    --panel:#1b1c20;
+    --panel-2:#202126;
+    --hairline:rgba(255,255,255,.09);
+    --hairline-strong:rgba(255,255,255,.16);
+    --text:#c9cbd1;
+    --text-dim:#6c6f78;
+    --text-bright:#eef0f4;
+    --cyan:#3be8db;
+    --orange:#ff9a44;
+    --amber:#ffb020;
+    --green:#39e07a;
+    --red:#ff5d5d;
+    --focus:#5fb8ff;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1200px 800px at 50% -10%, #17181c 0%, var(--bg) 60%);
+    color:var(--text);
+    font-family:'JetBrains Mono','SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
+    display:flex;
+    justify-content:center;
+    padding:24px 14px 60px;
+  }
+  .app{
+    width:100%;
+    max-width:760px;
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+  }
+  .header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:2px 4px;
+  }
+  .wordmark{
+    font-size:20px;
+    font-weight:700;
+    letter-spacing:.32em;
+    color:var(--text-bright);
+  }
+  .wordmark .accent{color:var(--cyan);}
+  .led-wrap{display:flex;align-items:center;gap:8px;}
+  .led-label{font-size:10px;letter-spacing:.18em;color:var(--text-dim);}
+  .led{
+    width:10px;height:10px;border-radius:50%;
+    background:#3a3b40;
+    box-shadow:inset 0 0 2px rgba(0,0,0,.6);
+  }
+  .led.amber{background:var(--amber);box-shadow:0 0 8px 2px rgba(255,176,32,.55);animation:pulse 1s ease-in-out infinite;}
+  .led.green{background:var(--green);box-shadow:0 0 8px 2px rgba(57,224,122,.55);}
+  .led.red{background:var(--red);box-shadow:0 0 8px 2px rgba(255,93,93,.5);}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.45;}}
+  @media (prefers-reduced-motion: reduce){
+    .led.amber{animation:none;}
+  }
+
+  .panel{
+    background:linear-gradient(180deg,var(--panel-2),var(--panel));
+    border:1px solid var(--hairline);
+    border-radius:10px;
+    padding:16px;
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+    box-shadow:0 20px 50px -25px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.03);
+  }
+
+  .scope{
+    position:relative;
+    width:100%;
+    height:160px;
+    border-radius:6px;
+    background:#0b0c0e;
+    border:1px solid var(--hairline);
+    overflow:hidden;
+  }
+  .scope canvas{
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:100%;
+    display:block;
+  }
+  .scope.scrubbable{ cursor:pointer; }
+  .scope.scrubbable canvas{ touch-action:none; }
+  .dropzone{
+    position:absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    cursor:pointer;
+    border:1px dashed var(--hairline-strong);
+    border-radius:6px;
+    margin:6px;
+    background:rgba(255,255,255,.012);
+    transition:background .15s ease, border-color .15s ease;
+    z-index:2;
+  }
+  .dropzone.hidden{display:none;}
+  .dropzone:hover, .dropzone.drag{
+    background:rgba(59,232,219,.05);
+    border-color:var(--cyan);
+  }
+  .dz-text{
+    font-size:12px;
+    letter-spacing:.2em;
+    color:var(--text);
+  }
+  .dz-text span{
+    display:block;
+    margin-top:6px;
+    font-size:10px;
+    letter-spacing:.14em;
+    color:var(--text-dim);
+  }
+
+  .readouts{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:1px;
+    background:var(--hairline);
+    border:1px solid var(--hairline);
+    border-radius:6px;
+    overflow:hidden;
+  }
+  .cell{
+    background:var(--panel);
+    padding:9px 10px;
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+    min-width:0;
+  }
+  .cell .label{
+    font-size:9px;
+    letter-spacing:.18em;
+    color:var(--text-dim);
+  }
+  .cell .value{
+    font-size:13px;
+    letter-spacing:.03em;
+    color:var(--text-bright);
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+
+  .tempo-row{
+    display:flex;
+    align-items:center;
+    gap:5px;
+    min-width:0;
+  }
+  .tempo-input{
+    font-family:inherit;
+    font-size:13px;
+    letter-spacing:.03em;
+    color:var(--text-bright);
+    background:transparent;
+    border:none;
+    border-bottom:1px solid transparent;
+    padding:0 0 1px;
+    width:3.4em;
+    min-width:0;
+    flex:0 1 auto;
+  }
+  .tempo-input:hover:not(:disabled){border-bottom-color:var(--hairline-strong);}
+  .tempo-input:focus{outline:none;border-bottom-color:var(--cyan);}
+  .tempo-input:disabled{color:var(--text-bright);}
+  .tempo-row .unit{
+    font-size:9px;
+    letter-spacing:.14em;
+    color:var(--text-dim);
+    flex:0 0 auto;
+  }
+  .mini-btn{
+    font-family:inherit;
+    font-size:9px;
+    letter-spacing:.02em;
+    line-height:1;
+    background:transparent;
+    border:1px solid var(--hairline);
+    color:var(--text-dim);
+    border-radius:3px;
+    padding:3px 5px;
+    cursor:pointer;
+    flex:0 0 auto;
+    transition:border-color .15s ease, color .15s ease;
+  }
+  .mini-btn:hover:not(:disabled){border-color:var(--cyan);color:var(--cyan);}
+  .mini-btn:disabled{opacity:.3;cursor:not-allowed;}
+
+  .styles{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:8px;
+  }
+  .style-btn{
+    font-family:inherit;
+    font-size:11px;
+    letter-spacing:.16em;
+    padding:12px 6px;
+    background:var(--panel-2);
+    border:1px solid var(--hairline);
+    color:var(--text);
+    border-radius:6px;
+    cursor:pointer;
+    transition:border-color .15s ease, color .15s ease, background .15s ease;
+  }
+  .style-btn:hover:not(:disabled){border-color:var(--hairline-strong);color:var(--text-bright);}
+  .style-btn.active{
+    border-color:var(--cyan);
+    color:var(--cyan);
+    background:rgba(59,232,219,.06);
+  }
+  .style-btn:disabled{opacity:.35;cursor:not-allowed;}
+
+  .transport{
+    display:grid;
+    grid-template-columns:1fr 1fr 1fr;
+    gap:8px;
+  }
+  .transport button{
+    font-family:inherit;
+    font-size:12px;
+    letter-spacing:.2em;
+    padding:13px 6px;
+    background:var(--panel-2);
+    border:1px solid var(--hairline);
+    color:var(--text-bright);
+    border-radius:6px;
+    cursor:pointer;
+    transition:border-color .15s ease, background .15s ease;
+  }
+  .transport button:hover:not(:disabled){border-color:var(--hairline-strong);}
+  .transport button:disabled{opacity:.3;cursor:not-allowed;}
+  #btnBuild:hover:not(:disabled){border-color:var(--orange);}
+  #btnPlay{border-color:rgba(59,232,219,.25);}
+  #btnPlay.playing{border-color:var(--cyan);color:var(--cyan);background:rgba(59,232,219,.06);}
+  #btnSave:hover:not(:disabled){border-color:var(--green);}
+
+  button:focus-visible, .dropzone:focus-visible, .style-btn:focus-visible,
+  .mini-btn:focus-visible, .tempo-input:focus-visible{
+    outline:2px solid var(--focus);
+    outline-offset:2px;
+  }
+
+  .status{
+    font-size:11px;
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    color:var(--text-dim);
+    padding:2px 6px;
+    min-height:14px;
+  }
+  .status.err{color:var(--red);}
+  .status.ok{color:var(--green);}
+
+  @media (max-width:480px){
+    .readouts{grid-template-columns:repeat(2,1fr);}
+    .scope{height:130px;}
+    .wordmark{font-size:16px;letter-spacing:.24em;}
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div class="wordmark">AUTO<span class="accent">DECK</span></div>
+      <div class="led-wrap">
+        <span class="led-label">STATUS</span>
+        <div class="led" id="led"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="scope" id="scope">
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Drop an audio file, or press enter to browse">
+          <div class="dz-text">DROP TRACK<span>OR CLICK TO BROWSE &middot; MP3 / WAV / M4A</span></div>
+        </div>
+        <canvas id="waveCanvas"></canvas>
+        <canvas id="playCanvas"></canvas>
+        <input type="file" id="fileInput" accept="audio/*" hidden>
+      </div>
+
+      <div class="readouts">
+        <div class="cell">
+          <span class="label">TEMPO</span>
+          <div class="tempo-row">
+            <button class="mini-btn" id="btnHalfTime" disabled title="Half-time" aria-label="Half-time">&frac12;&times;</button>
+            <input class="value tempo-input" id="rTempo" type="text" inputmode="decimal" value="&mdash;" disabled aria-label="BPM, editable">
+            <span class="unit">BPM</span>
+            <button class="mini-btn" id="btnDoubleTime" disabled title="Double-time" aria-label="Double-time">2&times;</button>
+          </div>
+        </div>
+        <div class="cell"><span class="label">BEATS</span><span class="value" id="rBeats">&mdash;</span></div>
+        <div class="cell"><span class="label">LENGTH</span><span class="value" id="rLength">&mdash;</span></div>
+        <div class="cell"><span class="label">TRACK</span><span class="value" id="rTrack">&mdash;</span></div>
+      </div>
+
+      <div class="styles" id="styles">
+        <button class="style-btn" data-style="house" disabled>HOUSE</button>
+        <button class="style-btn" data-style="techno" disabled>TECHNO</button>
+        <button class="style-btn" data-style="trap" disabled>TRAP</button>
+        <button class="style-btn" data-style="lofi" disabled>LO-FI</button>
+      </div>
+
+      <div class="transport">
+        <button id="btnBuild" disabled>BUILD</button>
+        <button id="btnPlay" disabled>PLAY</button>
+        <button id="btnSave" disabled>SAVE</button>
+      </div>
+    </div>
+
+    <div class="status" id="status">DROP A TRACK TO BEGIN.</div>
+  </div>
+
+<script>
+(function(){
+  'use strict';
+
+  // ---------- state ----------
+  var audioCtx = null;
+  var originalBuffer = null;
+  var renderedBuffer = null;
+  var renderedBuffers = {};  // style -> AudioBuffer, filled in as each background render finishes
+  var buildToken = 0;        // invalidates in-flight renders when a new file is dropped
+  var fileName = '';
+  var waveformData = null;   // { mono, low, len, sr }
+  var tempoData = null;      // { bpm, beatTimes, beatPeriodSec, firstBeatTime }
+  var currentStyle = 'house';
+  var isBuilding = false;
+  var isPlaying = false;
+  var playSource = null;
+  var playStartCtxTime = 0;
+  var playOffset = 0;
+  var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var playheadInterval = null;
+
+  var STYLE_LABEL = { house:'House', techno:'Techno', trap:'Trap', lofi:'Lo-Fi' };
+
+  var STYLE_PATTERNS = {
+    house:  { kick:[0,4,8,12], clap:[4,12], hats:[2,6,10,14], sidechain:0.42, swing:0 },
+    techno: { kick:[0,4,8,12], clap:[12], hats:[0,2,4,6,8,10,12,14], openHat:[6,14], sidechain:0.50, swing:0 },
+    trap:   { kick:[], snare:[8], hats:[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15], eight08:[0,6,10], sidechain:0.85, swing:0 },
+    lofi:   { kick:[0,10], snare:[8], hats:[0,4,8,12], sidechain:0.90, swing:0.16 }
+  };
+
+  // ---------- dom ----------
+  var $ = function(id){ return document.getElementById(id); };
+  var elLed = $('led');
+  var elStatus = $('status');
+  var elScope = $('scope');
+  var elDropzone = $('dropzone');
+  var elFileInput = $('fileInput');
+  var waveCanvas = $('waveCanvas');
+  var playCanvas = $('playCanvas');
+  var waveCtx = waveCanvas.getContext('2d');
+  var playCtx = playCanvas.getContext('2d');
+  var rTempo = $('rTempo'), rBeats = $('rBeats'), rLength = $('rLength'), rTrack = $('rTrack');
+  var styleButtons = Array.prototype.slice.call(document.querySelectorAll('.style-btn'));
+  var btnBuild = $('btnBuild'), btnPlay = $('btnPlay'), btnSave = $('btnSave');
+  var btnHalfTime = $('btnHalfTime'), btnDoubleTime = $('btnDoubleTime');
+
+  // ---------- helpers ----------
+  function setLed(state){
+    elLed.className = 'led' + (state ? (' ' + state) : '');
+  }
+  function setStatus(msg, kind){
+    elStatus.textContent = msg;
+    elStatus.className = 'status' + (kind ? (' ' + kind) : '');
+  }
+  function baseName(name){
+    return name.replace(/\.[^/.]+$/, '');
+  }
+  function formatTime(sec){
+    sec = Math.max(0, Math.floor(sec));
+    var m = Math.floor(sec/60), s = sec%60;
+    return m + ':' + (s<10?'0':'') + s;
+  }
+  function ensureAudioCtx(){
+    if(!audioCtx){
+      var AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+    }
+    if(audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+  function setControlsEnabled(enabled){
+    styleButtons.forEach(function(b){ b.disabled = !enabled; });
+    btnBuild.disabled = !enabled;
+    btnHalfTime.disabled = !enabled;
+    btnDoubleTime.disabled = !enabled;
+    rTempo.disabled = !enabled;
+    updatePlaybackControls();
+  }
+  function updatePlaybackControls(){
+    var ready = !!renderedBuffer;
+    btnPlay.disabled = !ready;
+    btnSave.disabled = !ready;
+    elScope.classList.toggle('scrubbable', ready);
+  }
+  function setActiveStyleButton(style){
+    styleButtons.forEach(function(b){ b.classList.toggle('active', b.dataset.style === style); });
+  }
+
+  // ================= 1. LOAD & DECODE =================
+
+  function handleFile(file){
+    if(!file) return;
+    stopPlayback();
+    renderedBuffer = null;
+    ensureAudioCtx();
+    setLed('amber');
+    setStatus('READING FILE...');
+    file.arrayBuffer().then(function(ab){
+      return audioCtx.decodeAudioData(ab);
+    }).then(function(buf){
+      if(buf.duration > 600){
+        setLed('red');
+        setStatus("TRACK EXCEEDS 10 MINUTES. TRIM IT AND RETRY.", 'err');
+        return;
+      }
+      originalBuffer = buf;
+      fileName = file.name;
+      elDropzone.classList.add('hidden');
+      setTimeout(function(){ analyseAndBuild(); }, 0);
+    }).catch(function(){
+      setLed('red');
+      setStatus("COULDN'T READ THAT FILE. TRY MP3, WAV, OR M4A.", 'err');
+    });
+  }
+
+  elDropzone.addEventListener('click', function(){ elFileInput.click(); });
+  elDropzone.addEventListener('keydown', function(e){
+    if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); elFileInput.click(); }
+  });
+  elFileInput.addEventListener('change', function(e){
+    if(e.target.files && e.target.files[0]) handleFile(e.target.files[0]);
+  });
+
+  ['dragenter','dragover'].forEach(function(evt){
+    window.addEventListener(evt, function(e){
+      e.preventDefault();
+      elDropzone.classList.add('drag');
+    });
+  });
+  ['dragleave','drop'].forEach(function(evt){
+    window.addEventListener(evt, function(e){
+      e.preventDefault();
+      elDropzone.classList.remove('drag');
+    });
+  });
+  window.addEventListener('drop', function(e){
+    e.preventDefault();
+    var dt = e.dataTransfer;
+    if(dt && dt.files && dt.files[0]) handleFile(dt.files[0]);
+  });
+
+  // ================= 2. TEMPO DETECTION =================
+
+  function detectTempo(buffer){
+    var sr = buffer.sampleRate;
+    var numCh = buffer.numberOfChannels;
+    var len = buffer.length;
+
+    var mono = new Float32Array(len);
+    for(var c=0; c<numCh; c++){
+      var d = buffer.getChannelData(c);
+      for(var i=0; i<len; i++) mono[i] += d[i] / numCh;
+    }
+
+    var hop = 512;
+    var numHops = Math.floor(len / hop);
+    var env = new Float32Array(numHops);
+    for(var h=0; h<numHops; h++){
+      var sum = 0, start = h*hop;
+      for(var j=0; j<hop; j++){ var v = mono[start+j]; sum += v*v; }
+      env[h] = Math.sqrt(sum/hop);
+    }
+
+    var onset = new Float32Array(numHops);
+    for(var k=1; k<numHops; k++){
+      var a = Math.log(1 + env[k]*20);
+      var b = Math.log(1 + env[k-1]*20);
+      onset[k] = Math.max(0, a - b);
+    }
+
+    var envSR = sr / hop;
+
+    function scoreAtLag(lag){
+      if(lag < 1) return -1;
+      var sum1 = 0, count1 = 0, n;
+      for(n=0; n+lag<numHops; n++){ sum1 += onset[n]*onset[n+lag]; count1++; }
+      var sum2 = 0, count2 = 0;
+      for(n=0; n+2*lag<numHops; n++){ sum2 += onset[n]*onset[n+2*lag]; count2++; }
+      var corr1 = count1>0 ? sum1/count1 : 0;
+      var corr2 = count2>0 ? sum2/count2 : 0;
+      return corr1 + 0.5*corr2;
+    }
+
+    var bestScore = -1, bestBpm = 120, bestLag = 1;
+    for(var bpmC = 70; bpmC <= 185.0001; bpmC += 0.2){
+      var periodF = envSR * 60 / bpmC;
+      var lag = Math.round(periodF);
+      if(lag < 1 || lag*2 >= numHops) continue;
+      var score = scoreAtLag(lag);
+      if(score > bestScore){ bestScore = score; bestBpm = bpmC; bestLag = lag; }
+    }
+
+    // Sub-lag parabolic interpolation: the coarse scan only compares whole
+    // integer lags, which quantizes the estimate into ~2-3 BPM wide buckets.
+    // Fit a parabola through the neighbouring lag scores to land inside the
+    // bucket instead of just picking its lower edge.
+    var sMinus = scoreAtLag(bestLag - 1);
+    var sMid = scoreAtLag(bestLag);
+    var sPlus = scoreAtLag(bestLag + 1);
+    var denom = sMinus - 2*sMid + sPlus;
+    var delta = 0;
+    if(Math.abs(denom) > 1e-12){
+      delta = 0.5 * (sMinus - sPlus) / denom;
+      if(delta > 0.5) delta = 0.5;
+      if(delta < -0.5) delta = -0.5;
+    }
+    var refinedLag = bestLag + delta;
+    bestBpm = envSR * 60 / refinedLag;
+
+    while(bestBpm < 85) bestBpm *= 2;
+    while(bestBpm > 170) bestBpm /= 2;
+
+    var beatPeriodSec = 60 / bestBpm;
+    var P = Math.max(1, Math.round(envSR * beatPeriodSec));
+    var bestOffset = 0, bestSum = -1;
+    for(var o=0; o<P; o++){
+      var s = 0;
+      for(var kk=o; kk<numHops; kk+=P) s += onset[kk];
+      if(s > bestSum){ bestSum = s; bestOffset = o; }
+    }
+
+    var firstBeatTime = bestOffset * hop / sr;
+    var beatTimes = [];
+    var t = firstBeatTime;
+    var duration = buffer.duration;
+    while(t < duration){ beatTimes.push(t); t += beatPeriodSec; }
+    if(beatTimes.length === 0) beatTimes.push(0);
+
+    return {
+      bpm: Math.round(bestBpm*10)/10,
+      beatTimes: beatTimes,
+      beatPeriodSec: beatPeriodSec,
+      firstBeatTime: firstBeatTime
+    };
+  }
+
+  // ================= main analyse + waveform + build =================
+
+  function analyseAndBuild(){
+    setStatus('ANALYZING TEMPO...');
+    tempoData = detectTempo(originalBuffer);
+
+    rTempo.value = tempoData.bpm.toFixed(1);
+    rBeats.textContent = String(tempoData.beatTimes.length);
+    rLength.textContent = formatTime(originalBuffer.duration);
+    rTrack.textContent = baseName(fileName);
+    rTrack.title = fileName;
+
+    waveformData = computeWaveformData(originalBuffer);
+    resizeCanvases();
+    drawWaveformStatic();
+
+    renderedBuffer = null;
+    renderedBuffers = {};
+    setControlsEnabled(true);
+    setActiveStyleButton(currentStyle);
+    buildAllStyles();
+  }
+
+  // Re-lock the beat grid to a manually chosen BPM (typed in, or half/double
+  // of whatever's currently active). Reuses the originally detected phase
+  // anchor so the grid still lines up with the audio, just at a different
+  // metrical level or an arbitrary user-picked tempo.
+  function setBpm(newBpm){
+    if(!tempoData || !originalBuffer) return;
+    newBpm = Math.max(40, Math.min(300, newBpm));
+    var beatPeriodSec = 60 / newBpm;
+    var anchor = tempoData.firstBeatTime % beatPeriodSec;
+    if(anchor < 0) anchor += beatPeriodSec;
+
+    var beatTimes = [];
+    var t = anchor;
+    var duration = originalBuffer.duration;
+    while(t < duration){ beatTimes.push(t); t += beatPeriodSec; }
+    if(beatTimes.length === 0) beatTimes.push(0);
+
+    tempoData.bpm = Math.round(newBpm * 10) / 10;
+    tempoData.beatTimes = beatTimes;
+    tempoData.beatPeriodSec = beatPeriodSec;
+
+    rTempo.value = tempoData.bpm.toFixed(1);
+    rBeats.textContent = String(beatTimes.length);
+    drawWaveformStatic();
+
+    stopPlayback();
+    buildAllStyles();
+  }
+
+  function commitTempoInput(){
+    if(!tempoData) return;
+    var raw = rTempo.value.replace(/[^0-9.]/g, '');
+    var val = parseFloat(raw);
+    if(!isNaN(val) && val > 0 && Math.abs(val - tempoData.bpm) > 0.05){
+      setBpm(val);
+    } else {
+      rTempo.value = tempoData.bpm.toFixed(1);
+    }
+  }
+
+  // ================= 4. DRUM SYNTHESIS =================
+
+  function createNoiseBuffer(ctx){
+    var buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    var d = buf.getChannelData(0);
+    for(var i=0; i<d.length; i++) d[i] = Math.random()*2 - 1;
+    return buf;
+  }
+
+  function makeSaturationCurve(amount){
+    var n = 512, curve = new Float32Array(n);
+    for(var i=0; i<n; i++){
+      var x = (i/(n-1))*2 - 1;
+      curve[i] = Math.tanh(x*amount) / Math.tanh(amount);
+    }
+    return curve;
+  }
+
+  function playKick(ctx, dest, time, vel){
+    vel = vel == null ? 1 : vel;
+    var osc = ctx.createOscillator();
+    osc.type = 'sine';
+    var g = ctx.createGain();
+    osc.frequency.setValueAtTime(150, time);
+    osc.frequency.exponentialRampToValueAtTime(46, time + 0.09);
+    g.gain.setValueAtTime(vel, time);
+    g.gain.exponentialRampToValueAtTime(0.0001, time + 0.33);
+    osc.connect(g); g.connect(dest);
+    osc.start(time); osc.stop(time + 0.35);
+  }
+
+  function play808(ctx, dest, time, vel){
+    vel = vel == null ? 1 : vel;
+    var osc = ctx.createOscillator();
+    osc.type = 'sine';
+    var g = ctx.createGain();
+    osc.frequency.setValueAtTime(92, time);
+    osc.frequency.exponentialRampToValueAtTime(47, time + 0.10);
+    g.gain.setValueAtTime(vel, time);
+    g.gain.exponentialRampToValueAtTime(0.0001, time + 0.60);
+    osc.connect(g); g.connect(dest);
+    osc.start(time); osc.stop(time + 0.62);
+  }
+
+  function playSnare(ctx, dest, time, noiseBuf, vel){
+    vel = vel == null ? 1 : vel;
+    var src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    var bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 1750; bp.Q.value = 0.7;
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(vel, time);
+    g.gain.exponentialRampToValueAtTime(0.0001, time + 0.18);
+    src.connect(bp); bp.connect(g); g.connect(dest);
+    src.start(time); src.stop(time + 0.2);
+
+    var osc = ctx.createOscillator();
+    osc.type = 'triangle'; osc.frequency.value = 185;
+    var g2 = ctx.createGain();
+    g2.gain.setValueAtTime(vel, time);
+    g2.gain.exponentialRampToValueAtTime(0.0001, time + 0.09);
+    osc.connect(g2); g2.connect(dest);
+    osc.start(time); osc.stop(time + 0.1);
+  }
+
+  function playClap(ctx, dest, time, noiseBuf, vel){
+    vel = vel == null ? 1 : vel;
+    [0, 0.011, 0.023].forEach(function(off){
+      var src = ctx.createBufferSource();
+      src.buffer = noiseBuf;
+      var bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass'; bp.frequency.value = 1400; bp.Q.value = 1.1;
+      var g = ctx.createGain();
+      var t = time + off;
+      g.gain.setValueAtTime(vel, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      src.connect(bp); bp.connect(g); g.connect(dest);
+      src.start(t); src.stop(t + 0.17);
+    });
+  }
+
+  function playHat(ctx, dest, time, noiseBuf, open, vel){
+    vel = vel == null ? 1 : vel;
+    var src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    var hp = ctx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 7800;
+    var g = ctx.createGain();
+    var decay = open ? 0.26 : 0.045;
+    g.gain.setValueAtTime(vel, time);
+    g.gain.exponentialRampToValueAtTime(0.0001, time + decay);
+    src.connect(hp); hp.connect(g); g.connect(dest);
+    src.start(time); src.stop(time + decay + 0.02);
+  }
+
+  function playRiser(ctx, dest, startTime, duration, noiseBuf){
+    var src = ctx.createBufferSource();
+    src.buffer = noiseBuf; src.loop = true;
+    var bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(350, startTime);
+    bp.frequency.exponentialRampToValueAtTime(9500, startTime + duration);
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, startTime);
+    g.gain.exponentialRampToValueAtTime(0.9, startTime + duration*0.94);
+    g.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+    src.connect(bp); bp.connect(g); g.connect(dest);
+    src.start(startTime); src.stop(startTime + duration + 0.05);
+
+    // rising tonal sweep underneath the noise for extra lift into the drop
+    var osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(120, startTime);
+    osc.frequency.exponentialRampToValueAtTime(1200, startTime + duration);
+    var lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 2200;
+    var g2 = ctx.createGain();
+    g2.gain.setValueAtTime(0.0001, startTime);
+    g2.gain.exponentialRampToValueAtTime(0.35, startTime + duration*0.94);
+    g2.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+    osc.connect(lp); lp.connect(g2); g2.connect(dest);
+    osc.start(startTime); osc.stop(startTime + duration + 0.05);
+  }
+
+  // The single hit that punctuates the drop itself: a sub thump plus a
+  // wide noise crash, so the transition out of the riser actually lands.
+  function playImpact(ctx, dest, time, noiseBuf){
+    var osc = ctx.createOscillator();
+    osc.type = 'sine';
+    var g = ctx.createGain();
+    osc.frequency.setValueAtTime(85, time);
+    osc.frequency.exponentialRampToValueAtTime(38, time + 0.18);
+    g.gain.setValueAtTime(1, time);
+    g.gain.exponentialRampToValueAtTime(0.0001, time + 0.5);
+    osc.connect(g); g.connect(dest);
+    osc.start(time); osc.stop(time + 0.55);
+
+    var src = ctx.createBufferSource();
+    src.buffer = noiseBuf; src.loop = true;
+    var bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.Q.value = 0.6;
+    bp.frequency.setValueAtTime(1200, time);
+    bp.frequency.exponentialRampToValueAtTime(9000, time + 0.8);
+    var g2 = ctx.createGain();
+    g2.gain.setValueAtTime(0.0001, time);
+    g2.gain.exponentialRampToValueAtTime(0.7, time + 0.02);
+    g2.gain.exponentialRampToValueAtTime(0.0001, time + 1.2);
+    src.connect(bp); bp.connect(g2); g2.connect(dest);
+    src.start(time); src.stop(time + 1.25);
+  }
+
+  // ================= 5. ARRANGEMENT / RENDER =================
+
+  // Build every style so switching later is instant. Rendering four
+  // OfflineAudioContexts truly concurrently makes them contend for CPU and
+  // can make a full-length track take dramatically longer (even appear to
+  // hang) than doing the same work one at a time — so these run in
+  // sequence, with whichever style is currently selected going first so
+  // it's still ready as fast as possible.
+  function buildAllStyles(){
+    if(!originalBuffer || !tempoData) return;
+    var token = ++buildToken;
+    isBuilding = true;
+    renderedBuffer = null;
+    renderedBuffers = {};
+    updatePlaybackControls();
+    setLed('amber');
+
+    var all = ['house','techno','trap','lofi'];
+    var order = [currentStyle].concat(all.filter(function(s){ return s !== currentStyle; }));
+
+    function renderNext(idx){
+      if(token !== buildToken) return;
+      if(idx >= order.length){
+        isBuilding = false;
+        if(!isPlaying) setStatus('ALL 4 EDITS READY. SWITCH STYLES INSTANTLY.', 'ok');
+        return;
+      }
+      var style = order[idx];
+      setStatus('LOCKED AT ' + tempoData.bpm.toFixed(1) + ' BPM. BUILDING ' + STYLE_LABEL[style].toUpperCase() + ' EDIT... (' + (idx+1) + '/' + order.length + ')');
+      renderStyleOffline(style).then(function(buf){
+        if(token !== buildToken) return;
+        renderedBuffers[style] = buf;
+        if(style === currentStyle){
+          renderedBuffer = buf;
+          playOffset = 0;
+          updatePlaybackControls();
+          setLed('green');
+          setStatus('LOCKED AT ' + tempoData.bpm.toFixed(1) + ' BPM. READY. PRESS PLAY.', 'ok');
+          drawDropMarker();
+        }
+        renderNext(idx+1);
+      }).catch(function(){
+        if(token !== buildToken) return;
+        if(style === currentStyle){
+          setLed('red');
+          setStatus('BUILD FAILED. TRY AGAIN.', 'err');
+        }
+        renderNext(idx+1);
+      });
+    }
+    renderNext(0);
+  }
+
+  function renderStyleOffline(style){
+    var patterns = STYLE_PATTERNS[style];
+    var bpm = tempoData.bpm;
+    var beatDur = 60 / bpm;
+    var sixteenth = beatDur / 4;
+    var introStart = tempoData.beatTimes[0];
+    var bar2Start = introStart + 2*4*beatDur;
+    var bar4Start = introStart + 4*4*beatDur;
+    var duration = originalBuffer.duration;
+
+    var offlineCtx = new OfflineAudioContext(
+      originalBuffer.numberOfChannels,
+      originalBuffer.length,
+      originalBuffer.sampleRate
+    );
+
+    var noiseBuf = createNoiseBuffer(offlineCtx);
+
+    var musicSource = offlineCtx.createBufferSource();
+    musicSource.buffer = originalBuffer;
+
+    var hp = offlineCtx.createBiquadFilter();
+    hp.type = 'highpass'; hp.Q.value = 0.7;
+
+    var sidechain = offlineCtx.createGain();
+    var musicGain = offlineCtx.createGain();
+    musicGain.gain.value = 0.82;
+
+    var drumBus = offlineCtx.createGain();
+    drumBus.gain.value = 0.9;
+
+    // mild saturation on the drum bus for punch/warmth — synthesized drums
+    // are thin without it
+    var saturator = offlineCtx.createWaveShaper();
+    saturator.curve = makeSaturationCurve(2.2);
+    saturator.oversample = '2x';
+
+    var comp = offlineCtx.createDynamicsCompressor();
+    comp.threshold.value = -8;
+    comp.ratio.value = 8;
+
+    musicSource.connect(hp);
+    hp.connect(sidechain);
+    sidechain.connect(musicGain);
+    musicGain.connect(comp);
+    drumBus.connect(saturator);
+    saturator.connect(comp);
+    comp.connect(offlineCtx.destination);
+
+    musicSource.start(0);
+
+    hp.frequency.setValueAtTime(700, 0);
+    hp.frequency.setValueAtTime(700, Math.max(bar2Start, 0.001));
+    hp.frequency.exponentialRampToValueAtTime(20, Math.max(bar4Start, bar2Start + 0.01));
+
+    sidechain.gain.setValueAtTime(1, 0);
+
+    // ghost hat added on alternating 4-bar phrases so the loop isn't
+    // identical bar after bar — a fixed step the base pattern leaves open
+    var ghostHatStep = 15;
+    var ghostHatAlready = (patterns.hats && patterns.hats.indexOf(ghostHatStep) !== -1) ||
+                           (patterns.openHat && patterns.openHat.indexOf(ghostHatStep) !== -1);
+
+    var duckTimes = [];
+    var barIndex = 0;
+    var impactPlayed = false;
+
+    while(true){
+      var barStart = introStart + barIndex*4*beatDur;
+      if(barStart >= duration) break;
+
+      var phase = barIndex < 2 ? 'intro1' : (barIndex < 4 ? 'intro2' : 'full');
+      var isFillBar = phase === 'full' && (((barIndex - 4 + 1) % 8) === 0);
+      var isVariantBar = phase === 'full' && !isFillBar && (Math.floor((barIndex - 4) / 4) % 2 === 1);
+
+      if(barIndex === 3){
+        var riserStart = barStart + 8*sixteenth;
+        if(riserStart < duration){
+          playRiser(offlineCtx, drumBus, riserStart, 2*beatDur, noiseBuf);
+        }
+      }
+      if(!impactPlayed && barIndex >= 4){
+        playImpact(offlineCtx, drumBus, barStart, noiseBuf);
+        impactPlayed = true;
+      }
+
+      for(var step=0; step<16; step++){
+        var stepTime = barStart + step*sixteenth;
+        if(step % 2 === 1) stepTime += patterns.swing * sixteenth;
+        if(stepTime >= duration) continue;
+
+        if(barIndex === 3 && step >= 8) continue; // drums drop out for the riser bed
+
+        // small timing/velocity jitter on the hats — keeps a static loop
+        // from sounding programmed to the millisecond
+        var hatJitter = phase === 'full' ? (Math.random()-0.5)*0.006 : 0;
+        var hatVel = phase === 'full' ? (0.86 + Math.random()*0.16) : 1;
+
+        // hats: active through every phase
+        if(patterns.hats && patterns.hats.indexOf(step) !== -1){
+          playHat(offlineCtx, drumBus, stepTime + hatJitter, noiseBuf, false, hatVel);
+        }
+        if(patterns.openHat && patterns.openHat.indexOf(step) !== -1){
+          playHat(offlineCtx, drumBus, stepTime + hatJitter, noiseBuf, true, hatVel);
+        }
+        if(isVariantBar && step === ghostHatStep && !ghostHatAlready){
+          playHat(offlineCtx, drumBus, stepTime + hatJitter, noiseBuf, false, 0.55);
+        }
+
+        if(phase === 'intro1') continue;
+
+        // kick: from intro2 onward — stays tight to the grid since the
+        // sidechain pumps are keyed off these exact times
+        if(patterns.kick && patterns.kick.indexOf(step) !== -1){
+          playKick(offlineCtx, drumBus, stepTime, 1);
+          if(phase === 'full') duckTimes.push(stepTime);
+        }
+
+        if(phase === 'intro2') continue;
+
+        // full pattern only below: 808, snare/clap, fills
+        if(patterns.eight08 && patterns.eight08.indexOf(step) !== -1){
+          play808(offlineCtx, drumBus, stepTime, 1);
+          duckTimes.push(stepTime);
+        }
+
+        var snareJitter = (Math.random()-0.5)*0.005;
+        var snareVel = 0.9 + Math.random()*0.14;
+
+        if(isFillBar && step >= 12){
+          var rollVel = 0.55 + ((step-12)/3) * 0.65; // crescendo into the next bar
+          playSnare(offlineCtx, drumBus, stepTime, noiseBuf, rollVel);
+        } else {
+          if(patterns.snare && patterns.snare.indexOf(step) !== -1){
+            playSnare(offlineCtx, drumBus, stepTime + snareJitter, noiseBuf, snareVel);
+          }
+          if(patterns.clap && patterns.clap.indexOf(step) !== -1){
+            playClap(offlineCtx, drumBus, stepTime + snareJitter, noiseBuf, snareVel);
+          }
+        }
+      }
+
+      barIndex++;
+    }
+
+    duckTimes.sort(function(a,b){ return a-b; });
+    var lastAuto = 0;
+    duckTimes.forEach(function(t){
+      var preT = Math.max(t - 0.008, lastAuto + 0.0005);
+      if(preT >= t) preT = Math.max(0, t - 0.0005);
+      sidechain.gain.setValueAtTime(1, preT);
+      sidechain.gain.setValueAtTime(patterns.sidechain, t);
+      var rampEnd = t + 0.17;
+      sidechain.gain.linearRampToValueAtTime(1, rampEnd);
+      lastAuto = rampEnd;
+    });
+
+    return offlineCtx.startRendering();
+  }
+
+  // ================= 6. WAVEFORM DISPLAY =================
+
+  function computeWaveformData(buffer){
+    var numCh = buffer.numberOfChannels;
+    var len = buffer.length;
+    var mono = new Float32Array(len);
+    for(var c=0; c<numCh; c++){
+      var d = buffer.getChannelData(c);
+      for(var i=0; i<len; i++) mono[i] += d[i]/numCh;
+    }
+    var sr = buffer.sampleRate;
+    var alpha = 1 - Math.exp(-2*Math.PI*180/sr);
+    var low = new Float32Array(len);
+    var prev = 0;
+    for(var j=0; j<len; j++){ prev = prev + alpha*(mono[j]-prev); low[j] = prev; }
+    return { mono: mono, low: low, len: len, sr: sr, duration: buffer.duration };
+  }
+
+  function resizeCanvases(){
+    var dpr = window.devicePixelRatio || 1;
+    var rect = elScope.getBoundingClientRect();
+    [waveCanvas, playCanvas].forEach(function(cv){
+      cv.width = Math.max(1, Math.round(rect.width*dpr));
+      cv.height = Math.max(1, Math.round(rect.height*dpr));
+    });
+    waveCtx.setTransform(dpr,0,0,dpr,0,0);
+    playCtx.setTransform(dpr,0,0,dpr,0,0);
+  }
+
+  function drawWaveformStatic(){
+    if(!waveformData) return;
+    var rect = elScope.getBoundingClientRect();
+    var W = rect.width, H = rect.height;
+    waveCtx.clearRect(0,0,W,H);
+    waveCtx.fillStyle = '#0b0c0e';
+    waveCtx.fillRect(0,0,W,H);
+
+    var mid = H/2;
+    var len = waveformData.len;
+    var mono = waveformData.mono, low = waveformData.low;
+
+    waveCtx.strokeStyle = 'rgba(59,232,219,0.9)';
+    waveCtx.lineWidth = 1;
+    waveCtx.beginPath();
+    for(var x=0; x<W; x++){
+      var s0 = Math.floor(x/W*len);
+      var s1 = Math.floor((x+1)/W*len);
+      if(s1<=s0) s1 = s0+1;
+      var peak = 0;
+      for(var i=s0; i<s1 && i<len; i++){
+        var v = Math.abs(mono[i]);
+        if(v>peak) peak = v;
+      }
+      var h = peak*mid*0.95;
+      waveCtx.moveTo(x+0.5, mid-h);
+      waveCtx.lineTo(x+0.5, mid+h);
+    }
+    waveCtx.stroke();
+
+    waveCtx.strokeStyle = 'rgba(255,154,68,0.85)';
+    waveCtx.lineWidth = 1;
+    waveCtx.beginPath();
+    for(var x2=0; x2<W; x2++){
+      var t0 = Math.floor(x2/W*len);
+      var t1 = Math.floor((x2+1)/W*len);
+      if(t1<=t0) t1 = t0+1;
+      var peakL = 0;
+      for(var k=t0; k<t1 && k<len; k++){
+        var vl = Math.abs(low[k]);
+        if(vl>peakL) peakL = vl;
+      }
+      var hl = peakL*mid*0.95;
+      waveCtx.moveTo(x2+0.5, mid-hl);
+      waveCtx.lineTo(x2+0.5, mid+hl);
+    }
+    waveCtx.stroke();
+
+    drawBeatGrid(W, H);
+    drawDropMarker();
+  }
+
+  function drawBeatGrid(W, H){
+    if(!tempoData || !waveformData) return;
+    var duration = waveformData.duration;
+    waveCtx.lineWidth = 1;
+    tempoData.beatTimes.forEach(function(t, idx){
+      var x = (t/duration)*W;
+      var isDownbeat = (idx % 4) === 0;
+      waveCtx.strokeStyle = isDownbeat ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.16)';
+      var tickH = isDownbeat ? H : H*0.28;
+      waveCtx.beginPath();
+      waveCtx.moveTo(x+0.5, isDownbeat ? 0 : (H-tickH)/2);
+      waveCtx.lineTo(x+0.5, isDownbeat ? H : (H+tickH)/2);
+      waveCtx.stroke();
+    });
+  }
+
+  function drawDropMarker(){
+    if(!tempoData || !waveformData) return;
+    var W = elScope.getBoundingClientRect().width;
+    var H = elScope.getBoundingClientRect().height;
+    var bpm = tempoData.bpm;
+    var beatDur = 60/bpm;
+    var bar4Start = tempoData.beatTimes[0] + 4*4*beatDur;
+    var duration = waveformData.duration;
+    if(bar4Start >= duration) return;
+    var x = (bar4Start/duration)*W;
+    waveCtx.strokeStyle = '#39e07a';
+    waveCtx.lineWidth = 2;
+    waveCtx.beginPath();
+    waveCtx.moveTo(x, 0);
+    waveCtx.lineTo(x, H);
+    waveCtx.stroke();
+  }
+
+  var resizeTimer = null;
+  window.addEventListener('resize', function(){
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function(){
+      if(waveformData){ resizeCanvases(); drawWaveformStatic(); }
+    }, 100);
+  });
+
+  // ================= 7. PLAYBACK & EXPORT =================
+
+  function clearPlayheadCanvas(){
+    var rect = elScope.getBoundingClientRect();
+    playCtx.clearRect(0,0,rect.width,rect.height);
+  }
+
+  function drawPlayheadAt(tSec){
+    var rect = elScope.getBoundingClientRect();
+    var W = rect.width, H = rect.height;
+    playCtx.clearRect(0,0,W,H);
+    var duration = waveformData ? waveformData.duration : renderedBuffer.duration;
+    var x = Math.min(W, (tSec/duration)*W);
+    playCtx.strokeStyle = '#ffffff';
+    playCtx.lineWidth = 1.5;
+    playCtx.beginPath();
+    playCtx.moveTo(x, 0);
+    playCtx.lineTo(x, H);
+    playCtx.stroke();
+  }
+
+  function animatePlayheadFrame(){
+    if(!isPlaying) return;
+    var t = audioCtx.currentTime - playStartCtxTime;
+    if(t >= renderedBuffer.duration){
+      isPlaying = false;
+      btnPlay.textContent = 'PLAY';
+      btnPlay.classList.remove('playing');
+      playOffset = 0;
+      clearPlayheadCanvas();
+      setLed('green');
+      setStatus('LOCKED AT ' + tempoData.bpm.toFixed(1) + ' BPM. READY. PRESS PLAY.', 'ok');
+      return;
+    }
+    drawPlayheadAt(t);
+    requestAnimationFrame(animatePlayheadFrame);
+  }
+
+  function playSourceStartAt(offset){
+    playSource = audioCtx.createBufferSource();
+    playSource.buffer = renderedBuffer;
+    playSource.connect(audioCtx.destination);
+    playSource.start(0, offset);
+    playStartCtxTime = audioCtx.currentTime - offset;
+    playSource.onended = function(){
+      if(isPlaying){
+        isPlaying = false;
+        btnPlay.textContent = 'PLAY';
+        btnPlay.classList.remove('playing');
+        playOffset = 0;
+        clearPlayheadCanvas();
+        setLed('green');
+        setStatus('LOCKED AT ' + tempoData.bpm.toFixed(1) + ' BPM. READY. PRESS PLAY.', 'ok');
+      }
+    };
+  }
+
+  function startPlayback(){
+    if(!renderedBuffer) return;
+    ensureAudioCtx();
+    var offset = playOffset || 0;
+    if(offset >= renderedBuffer.duration) offset = 0;
+    playSourceStartAt(offset);
+    isPlaying = true;
+    btnPlay.textContent = 'STOP';
+    btnPlay.classList.add('playing');
+    setStatus('PLAYING ' + STYLE_LABEL[currentStyle].toUpperCase() + ' EDIT.');
+    if(reducedMotion){
+      clearInterval(playheadInterval);
+      playheadInterval = setInterval(function(){
+        if(!isPlaying){ clearInterval(playheadInterval); return; }
+        drawPlayheadAt(audioCtx.currentTime - playStartCtxTime);
+      }, 200);
+    } else {
+      requestAnimationFrame(animatePlayheadFrame);
+    }
+  }
+
+  // Jump playback to an arbitrary point — used when the waveform is
+  // clicked or dragged. Starts playing immediately at that point (or
+  // restarts the buffer source seamlessly if already playing), so
+  // scrubbing to the middle of a track needs no wait.
+  function seekTo(time){
+    if(!renderedBuffer) return;
+    var duration = renderedBuffer.duration;
+    time = Math.max(0, Math.min(duration - 0.01, time));
+    playOffset = time;
+    if(isPlaying){
+      ensureAudioCtx();
+      if(playSource){
+        playSource.onended = null;
+        try{ playSource.stop(); }catch(e){}
+        playSource = null;
+      }
+      playSourceStartAt(time);
+    } else {
+      startPlayback();
+    }
+  }
+
+  function stopPlayback(){
+    var wasPlaying = isPlaying;
+    if(playSource){
+      playSource.onended = null;
+      try{ playSource.stop(); }catch(e){}
+      playSource = null;
+    }
+    if(isPlaying && audioCtx){
+      playOffset = audioCtx.currentTime - playStartCtxTime;
+    }
+    isPlaying = false;
+    btnPlay.textContent = 'PLAY';
+    btnPlay.classList.remove('playing');
+    clearInterval(playheadInterval);
+    clearPlayheadCanvas();
+    if(wasPlaying && tempoData && renderedBuffer){
+      setLed('green');
+      setStatus('LOCKED AT ' + tempoData.bpm.toFixed(1) + ' BPM. READY. PRESS PLAY.', 'ok');
+    }
+  }
+
+  function togglePlay(){
+    if(!renderedBuffer) return;
+    if(isPlaying){ stopPlayback(); }
+    else { startPlayback(); }
+  }
+
+  function bufferToWav(buffer){
+    var numCh = buffer.numberOfChannels;
+    var sr = buffer.sampleRate;
+    var len = buffer.length;
+    var bytesPerSample = 2;
+    var blockAlign = numCh * bytesPerSample;
+    var dataSize = len * blockAlign;
+    var arrBuf = new ArrayBuffer(44 + dataSize);
+    var view = new DataView(arrBuf);
+
+    function writeStr(offset, str){
+      for(var i=0; i<str.length; i++) view.setUint8(offset+i, str.charCodeAt(i));
+    }
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + dataSize, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, numCh, true);
+    view.setUint32(24, sr, true);
+    view.setUint32(28, sr*blockAlign, true);
+    view.setUint16(32, blockAlign, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, dataSize, true);
+
+    var channelData = [];
+    for(var c=0; c<numCh; c++) channelData.push(buffer.getChannelData(c));
+    var offset = 44;
+    for(var i=0; i<len; i++){
+      for(var ch=0; ch<numCh; ch++){
+        var s = Math.max(-1, Math.min(1, channelData[ch][i]));
+        s = s < 0 ? s*0x8000 : s*0x7FFF;
+        view.setInt16(offset, s, true);
+        offset += 2;
+      }
+    }
+    return new Blob([arrBuf], { type: 'audio/wav' });
+  }
+
+  function exportWav(){
+    if(!renderedBuffer) return;
+    var blob = bufferToWav(renderedBuffer);
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = baseName(fileName) + ' (' + STYLE_LABEL[currentStyle] + ' edit).wav';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    setStatus('SAVED ' + a.download.toUpperCase() + '.', 'ok');
+  }
+
+  // ---------- wiring ----------
+  styleButtons.forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var style = btn.dataset.style;
+      if(style === currentStyle) return;
+      stopPlayback();
+      currentStyle = style;
+      setActiveStyleButton(style);
+      if(renderedBuffers[style]){
+        // already rendered in the background — switch instantly, no wait
+        renderedBuffer = renderedBuffers[style];
+        playOffset = 0;
+        updatePlaybackControls();
+        setLed('green');
+        setStatus('LOCKED AT ' + tempoData.bpm.toFixed(1) + ' BPM. READY. PRESS PLAY.', 'ok');
+        drawDropMarker();
+      } else {
+        // still rendering in the background from the initial batch
+        renderedBuffer = null;
+        updatePlaybackControls();
+        setLed('amber');
+        setStatus('BUILDING ' + STYLE_LABEL[style].toUpperCase() + ' EDIT...');
+      }
+    });
+  });
+
+  btnHalfTime.addEventListener('click', function(){
+    if(!tempoData) return;
+    setBpm(tempoData.bpm / 2);
+  });
+  btnDoubleTime.addEventListener('click', function(){
+    if(!tempoData) return;
+    setBpm(tempoData.bpm * 2);
+  });
+  rTempo.addEventListener('keydown', function(e){
+    if(e.key === 'Enter'){ e.preventDefault(); commitTempoInput(); rTempo.blur(); }
+    else if(e.key === 'Escape'){ e.preventDefault(); rTempo.value = tempoData ? tempoData.bpm.toFixed(1) : '—'; rTempo.blur(); }
+  });
+  rTempo.addEventListener('blur', commitTempoInput);
+
+  var isScrubbing = false;
+  function timeFromPointer(e){
+    var rect = elScope.getBoundingClientRect();
+    var frac = (e.clientX - rect.left) / rect.width;
+    frac = Math.max(0, Math.min(1, frac));
+    return frac * renderedBuffer.duration;
+  }
+  elScope.addEventListener('pointerdown', function(e){
+    if(!renderedBuffer) return;
+    isScrubbing = true;
+    try{ elScope.setPointerCapture(e.pointerId); }catch(err){}
+    seekTo(timeFromPointer(e));
+  });
+  elScope.addEventListener('pointermove', function(e){
+    if(!isScrubbing || !renderedBuffer) return;
+    seekTo(timeFromPointer(e));
+  });
+  ['pointerup','pointercancel'].forEach(function(evt){
+    elScope.addEventListener(evt, function(e){
+      if(!isScrubbing) return;
+      isScrubbing = false;
+      try{ elScope.releasePointerCapture(e.pointerId); }catch(err){}
+    });
+  });
+
+  btnBuild.addEventListener('click', function(){
+    stopPlayback();
+    buildAllStyles();
+  });
+  btnPlay.addEventListener('click', togglePlay);
+  btnSave.addEventListener('click', exportWav);
+
+  resizeCanvases();
+})();
+</script>
+</body>
+</html>
